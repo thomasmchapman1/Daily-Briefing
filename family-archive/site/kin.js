@@ -101,7 +101,7 @@
   }
   function blood(ix, id) {
     const root = ix.a.meta.root, p = ix.people.get(id);
-    if (id === root) return { text: 'you', branch: 'me' };
+    if (id === root) return { text: 'centre of this tree', branch: 'me' };
     const n = ix.slotOf.get(id);
     if (n) {
       const g = gen(n), s = ix.slots.get(n), sx = n % 2 ? 'mother' : 'father';

@@ -46,6 +46,7 @@
 
   const fold = (s) => (s || '').normalize('NFD').replace(/\p{M}/gu, '').replace(/[łŁ]/g, 'l').toLowerCase();
 
+  const ROOTNAME = who(A.meta.root).name.split(' ')[0];
   document.title = A.meta.title;
   $('#brandname').textContent = A.meta.title;
   $('#brandsub').textContent = A.meta.subtitle || 'Private archive';
@@ -62,7 +63,7 @@
 
   /* Shell */
   let view = null;
-  VIEWS.forEach((v) => $('#tabs').append(btn(cap(v), () => (location.hash = v), { 'data-v': v })));
+  VIEWS.forEach((v) => $('#tabs').append(btn(cap(v), () => { show(v); location.hash = v; }, { 'data-v': v })));
   function show(v) {
     if (!VIEWS.includes(v)) v = 'tree';
     if (v === view) return;
@@ -118,12 +119,15 @@
     const gensLabel = h('span', { class: 'count' }), stage = h('div');
     const { stage: st } = split(root, [
       h('h2', {}, 'Ancestors'),
-      h('p', { class: 'soft', style: 'font-size:13.5px;margin:6px 0 0' }, 'Each ring is one generation back from you. Click any slot, filled or empty.'),
+      h('p', { class: 'soft', style: 'font-size:13.5px;margin:6px 0 0' }, `Each ring is one generation back from ${ROOTNAME}. Click any slot, filled or empty.`),
       h('section', {}, h('span', { class: 'sc' }, 'Layout'), h('div', { class: 'choice' }, ['fan', 'ladder', 'people'].map((m) => btn(cap(m), () => { mode = m; store('tmode', m); draw(true); }, { 'aria-pressed': String(m === mode), 'data-m': m })))),
       h('section', {}, h('span', { class: 'sc' }, ['Generations ', gensLabel]),
         h('input', { class: 'rng', type: 'range', min: 2, max: MAXGEN, value: gens, 'aria-label': 'Generations shown', oninput: (e) => { gens = +e.target.value; store('gens', gens); draw(true); } })),
       h('section', {}, h('label', { class: 'swap' }, 'Show leads', h('input', { type: 'checkbox', role: 'switch', ...(leads && { checked: true }), onchange: (e) => { leads = e.target.checked; store('leads', leads ? 'on' : 'off'); draw(true); } }))),
       h('section', {}, h('span', { class: 'sc' }, 'In this chart'), tally),
+      h('section', {}, h('span', { class: 'sc' }, 'Halves and branches'), h('div', { class: 'legend' }, [[2, 'f', [4, 5]], [3, 'm', [6, 7]]].filter(([n]) => ix.slots.get(n)?.id).map(([n, b, kids]) => [
+        btn([h('i', { style: 'background:' + tint(b) }), h('b', {}, who(ix.slots.get(n).id).name)], () => openPerson(ix.slots.get(n).id), { class: 'half' }),
+        kids.filter((k) => ix.slots.get(k)?.id).map((k) => btn([h('i', { style: 'background:' + tint(k - 4) }), who(ix.slots.get(k).id).name], () => openPerson(ix.slots.get(k).id), { class: 'half sub' }))]))),
       h('section', {}, h('span', { class: 'sc' }, 'Key'), key),
     ], [stage]);
     let api = null;
@@ -158,7 +162,7 @@
       lazy(body, hit, ({ p }) => h('tr', {}, h('td', { class: 't' }, btn(p.name, () => openPerson(p.id))), h('td', { class: 'soft' }, K.isLiving(p) ? 'Living' : K.life(ix, p.id)), h('td', { class: 'soft' }, h('i', { class: 'dot', style: 'margin-right:8px;background:' + tint(rel(p.id).branch) }), cap(rel(p.id).text))), 120);
     };
     stage.append(h('div', { class: 'roll' }, h('div', { style: 'display:flex;gap:14px;align-items:center;margin-bottom:18px' }, h('input', { class: 'field', type: 'search', placeholder: 'Filter by name', 'aria-label': 'Filter people by name', style: 'max-width:300px;background:var(--sheet)', oninput: (e) => draw(e.target.value) }), n),
-      h('table', { class: 'idx' }, h('thead', {}, h('tr', {}, ['Name', 'Lived', 'Relation to you'].map((t) => h('th', { scope: 'col' }, t)))), body)));
+      h('table', { class: 'idx' }, h('thead', {}, h('tr', {}, ['Name', 'Lived', 'Relation to ' + ROOTNAME].map((t) => h('th', { scope: 'col' }, t)))), body)));
     draw('');
     scroller.scrollTop = 0;
   }
@@ -447,7 +451,7 @@
     secs.push({ id: 'sec-open', title: 'Still open' });
     essay.append(gaps.length ? h('div', {}, gaps.slice(0, 40).map(([n, s]) => {
       const nx = A.next.find((x) => x.child === s.child && x.role === s.role);
-      return h('p', {}, h('a', { href: '#', onclick: (e) => { e.preventDefault(); openSlot(n); } }, s.child === A.meta.root ? `Your ${s.role}` : `${cap(s.role)} of ${who(s.child).name}`), nx ? `. Next: ${nx.record}` : '.');
+      return h('p', {}, h('a', { href: '#', onclick: (e) => { e.preventDefault(); openSlot(n); } }, s.child === A.meta.root ? `${ROOTNAME}’s ${s.role}` : `${cap(s.role)} of ${who(s.child).name}`), nx ? `. Next: ${nx.record}` : '.');
     })) : h('p', {}, 'Every line has a candidate.'));
     if (r.foot) { essay.append(h('h2', { id: 'sec-notes' }, 'Notes'), h('div', { html: r.foot })); secs.push({ id: 'sec-notes', title: 'Notes' }); }
     essay.addEventListener('click', (e) => {
@@ -491,7 +495,7 @@
     if (!s) return sheet(tint('none'), h('h2', {}, `Unknown ${word}`), null, null, h('p', { class: 'prose' }, 'The generation before this one has to be found first.'));
     const kid = who(s.child), isRoot = s.child === A.meta.root;
     const leads = ix.leadsAt.get(s.child + '|' + s.role) || [], next = A.next.filter((x) => x.child === s.child && x.role === s.role), done = A.searches.filter((x) => x.person === s.child);
-    sheet(tint(K.slotBranch(n)), h('h2', {}, isRoot ? `Your ${s.role}` : `${cap(s.role)} of ${kid.name}`),
+    sheet(tint(K.slotBranch(n)), h('h2', {}, isRoot ? `${ROOTNAME}’s ${s.role}` : `${cap(s.role)} of ${kid.name}`),
       h('div', { class: 'rel' }, leads.length ? 'Not proven. Candidates below.' : 'Not known yet.'), null, [
         next.length ? [h('h3', {}, 'Best next record'), next.map((x) => h('div', { class: 'note' }, h('b', { class: 'n' }, x.record), x.where && h('p', {}, x.where), x.note && h('p', {}, x.note)))] : null,
         leads.length ? [h('h3', {}, 'Leads'), leads.map(leadNote)] : null,
@@ -542,7 +546,7 @@
     head.append(h('div', { class: 'acts' },
       n && btn('Show in tree', () => { if (view !== 'tree') { history.replaceState(null, '', '#tree'); show('tree'); openPerson(id, want); } selected = n; document.querySelectorAll('.cell').forEach((c) => c.classList.toggle('sel', +c.dataset.n === n)); goTo?.(n); }),
       slot && n > 1 && mark(slot.own),
-      slot && slot.grade !== slot.own && h('span', { class: 'soft', style: 'font-size:12.5px;align-self:center' }, `The line down to you is only ${slot.grade}.`)));
+      slot && slot.grade !== slot.own && h('span', { class: 'soft', style: 'font-size:12.5px;align-self:center' }, `The line down to ${ROOTNAME} is only ${slot.grade}.`)));
   }
 
   /* ---------- Source viewer ---------- */

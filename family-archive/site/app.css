@@ -266,3 +266,4 @@ table.idx button:hover{text-decoration:underline}
 #lock .field{height:42px;background:var(--sheet);font-size:16px}
 #lock button{background:var(--ink);color:var(--paper);height:42px;text-align:center;border-radius:2px}
 #lock label{font-size:13.5px;display:flex;gap:8px;align-items:center}#lock [role=status]{min-height:1.5em;font-size:13.5px;color:var(--mark)}
+.legend .half{display:flex;align-items:center;gap:8px}.legend .half:hover{color:var(--ink)}.legend .half b{color:var(--ink)}.legend .sub{padding-left:16px}
