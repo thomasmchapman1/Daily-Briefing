@@ -36,7 +36,7 @@ export function validate(a, imageDir) {
   for (const [k, v] of Object.entries(a)) {
     const t = JSON.stringify(v)
     if (/\b\d{3}-\d{2}-\d{4}\b/.test(t)) err(`${k}: something shaped like a social security number. Remove it.`)
-    if (/social security (?:no|number|#)\W*\d|\bSSN\W*\d|\bcase (?:no|number)\W*\d/i.test(t)) err(`${k}: an ID or case number. Remove it.`)
+    if (/social security (?:no|number|#)\W*\d|\bSSN\W*\d|\bcase (?:no|number)\W*\d|social security\W*\d{4,}|certificate (?:no|number)\W*\d/i.test(t)) err(`${k}: an ID or case number. Remove it.`)
   }
 
   for (const s of a.sources) {
@@ -128,7 +128,7 @@ export function redact(a) {
   const kept = new Set(o.sources.map((s) => s.id)), only = (l) => (l || []).filter((s) => kept.has(s))
   o.sources.forEach((s) => { s.related = only(s.related); s.people = (s.people || []).filter((p) => !alive.has(p)) })
   o.events = o.events.filter((e) => !principals(e).some((p) => alive.has(p)))
-  o.events.forEach((e) => { e.people = e.people.filter((p) => !alive.has(p.id)); e.sources = only(e.sources) })
+  o.events.forEach((e) => { e.people = e.people.filter((p) => !alive.has(p.id)); const n = e.sources.length; e.sources = only(e.sources); if (e.sources.length < n) e.withheld = true })
   o.links = o.links.map((l) => (alive.has(l.child) ? { child: l.child, parent: l.parent, role: l.role, grade: l.grade, why: 'Details withheld: living person.', sources: [] } : { ...l, sources: only(l.sources) }))
   o.leads = o.leads.map((l) => ({ ...l, sources: only(l.sources), ...(alive.has(l.child) && { claim: 'Details withheld: living person.', caution: '', settle: '' }) }))
   o.proofs = o.proofs.filter((p) => !alive.has(p.child)).map((p) => ({ ...p, sources: only(p.sources) }))

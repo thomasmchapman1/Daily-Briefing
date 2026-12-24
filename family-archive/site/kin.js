@@ -41,6 +41,9 @@
       if (!ix.leadsAt.has(k)) ix.leadsAt.set(k, []);
       ix.leadsAt.get(k).push(l);
     }
+    ix.mayHave = new Map(); // parent -> leads that would make them a parent
+    for (const l of a.leads || []) if (l.person && l.grade !== 'Disproven') { if (!ix.mayHave.has(l.person)) ix.mayHave.set(l.person, []); ix.mayHave.get(l.person).push(l); }
+    ix.up = new Map(); ix.rel = new Map();
     ix.slots = ahnentafel(ix);
     ix.slotOf = new Map();
     for (const [n, s] of ix.slots) if (s.id && !ix.slotOf.has(s.id)) ix.slotOf.set(s.id, n);
@@ -78,8 +81,21 @@
     for (const x of q) for (const l of Object.values(ix.parents.get(x) || {})) if (!d.has(l.parent)) { d.set(l.parent, d.get(x) + 1); q.push(l.parent); }
     return d;
   }
+  /* The same walk, also crossing leads where a parent isn't established. */
+  function reach(ix, id) {
+    if (ix.up.has(id)) return ix.up.get(id);
+    const d = new Map([[id, 0]]), q = [id];
+    for (const x of q) for (const role of ['father', 'mother']) {
+      const p = ix.parents.get(x)?.[role]?.parent
+        || [...(ix.leadsAt.get(x + '|' + role) || [])].filter((l) => l.person && l.grade !== 'Disproven').sort((a, b) => rank(a.grade) - rank(b.grade))[0]?.person;
+      if (p && !d.has(p)) { d.set(p, d.get(x) + 1); q.push(p); }
+    }
+    ix.up.set(id, d);
+    return d;
+  }
   function spouses(ix, id) {
     const out = new Set();
+    for (const l of [...(ix.children.get(id) || []), ...(ix.mayHave.get(id) || [])]) { const o = ix.parents.get(l.child)?.[l.role === 'father' ? 'mother' : 'father']; if (o && o.parent !== id) out.add(o.parent); }
     for (const e of ix.eventsOf.get(id) || []) if (e.type === 'marriage') { const p = principals(e); if (p.includes(id)) p.forEach((x) => x !== id && out.add(x)); }
     return [...out];
   }
@@ -92,15 +108,17 @@
       const text = g === 1 ? sx : greats(g - 2, 'grand' + sx);
       return { text: s.lead ? 'possible ' + text : text, branch: slotBranch(n), lead: s.lead };
     }
-    const mine = ancestors(ix, root), theirs = ancestors(ix, id);
-    let best = null;
+    const mine = (ix.mine ||= ancestors(ix, root)), theirs = ancestors(ix, id);
+    let best = null, lead = false;
     for (const [x, b] of theirs) if (mine.has(x)) { const a = mine.get(x); if (!best || a + b < best.a + best.b) best = { a, b, x }; }
     // Collateral of a lead line: related only if the lead holds.
     if (!best) {
-      for (const [x, b] of theirs) { const m = ix.slotOf.get(x); if (m && b) return { text: `relative on a lead line (family of ${ix.people.get(x).name})`, branch: slotBranch(m), lead: true }; }
-      return null;
+      lead = true;
+      const m2 = reach(ix, root);
+      for (const [x, b] of reach(ix, id)) if (m2.has(x)) { const a = m2.get(x); if (!best || a + b < best.a + best.b) best = { a, b, x }; }
+      if (!best) return null;
     }
-    const { a, b, x } = best, branch = a ? slotBranch(ix.slotOf.get(x)) : 'me';
+    const { a, b, x } = best, sl = ix.slotOf.get(x), branch = !a ? 'me' : sl ? slotBranch(sl) : 'none';
     let text;
     if (a === 0) text = b === 1 ? bySex(p, 'son', 'daughter', 'child') : greats(b - 2, bySex(p, 'grandson', 'granddaughter', 'grandchild'));
     else if (a === 1 && b === 1) {
@@ -110,15 +128,16 @@
     } else if (b === 1) text = greats(a - 2, bySex(p, 'uncle', 'aunt', 'aunt or uncle'));
     else if (a === 1) text = greats(b - 2, bySex(p, 'nephew', 'niece', 'niece or nephew'));
     else { const c = Math.min(a, b) - 1, r = Math.abs(a - b); text = `${ord(c)} cousin` + (r ? ` ${r === 1 ? 'once' : r === 2 ? 'twice' : r + ' times'} removed` : ''); }
-    return { text, branch };
+    return { text: lead ? 'possible ' + text : text, branch, lead };
   }
-  function relationship(ix, id) {
+  const relationship = (ix, id) => { if (!ix.rel.has(id)) ix.rel.set(id, relate(ix, id)); return ix.rel.get(id); };
+  function relate(ix, id) {
     const p = ix.people.get(id);
     if (!p) return { text: '', branch: 'none' };
     const r = blood(ix, id);
     if (r) return r;
     for (const s of spouses(ix, id)) { const q = blood(ix, s); if (q) return { text: `${bySex(p, 'husband', 'wife', 'spouse')} of ${ix.people.get(s).name}`, branch: q.branch, lead: q.lead }; }
-    return { text: p.association || 'associated person', branch: p.branch ?? 'none' };
+    return { text: p.association || (isLiving(p) ? 'in the family tree' : 'associated person'), branch: p.branch ?? 'none' };
   }
 
   function life(ix, id) {

@@ -256,3 +256,13 @@ table.idx button:hover{text-decoration:underline}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 @media print{body,#view{position:static;overflow:visible}#bar,#panel,.toc,.acts,#banner{display:none!important}.book{display:block;padding:0}html,body{height:auto;background:#fff}}
+.roll{padding:24px 28px 80px;max-width:980px}
+.roll .t button:hover{text-decoration:underline}
+@media(max-width:900px){.roll{padding:16px var(--gut) 40px}.head .right{flex-wrap:wrap}}
+@media(max-width:600px){.brand{display:none}#bar{gap:14px}#tabs{justify-content:space-between;gap:10px}table.idx.recs th:nth-child(n+3),table.idx.recs td:nth-child(n+3){display:none}}
+#lock{position:fixed;inset:0;z-index:100;background:var(--paper);display:grid;place-items:center;padding:24px}
+#lock form{width:min(360px,100%);display:grid;gap:14px}
+#lock h1{font-size:34px}#lock p{margin:0;color:var(--soft)}
+#lock .field{height:42px;background:var(--sheet);font-size:16px}
+#lock button{background:var(--ink);color:var(--paper);height:42px;text-align:center;border-radius:2px}
+#lock label{font-size:13.5px;display:flex;gap:8px;align-items:center}#lock [role=status]{min-height:1.5em;font-size:13.5px;color:var(--mark)}

@@ -6,3 +6,4 @@ dev-dist
 *.local
 .DS_Store
 chapman-archive.zip
+chapman-archive-vercel.zip

@@ -22,15 +22,29 @@
   const tint = (b) => `var(--b-${b ?? 'none'})`;
   const who = (id) => ix.people.get(id);
   const rel = (id) => K.relationship(ix, id);
-  const imgOf = (s) => s?.file && 'images/' + s.file.split('/').map(encodeURIComponent).join('/');
-  const pageOf = (s) => (s?.page ? 'images/' + s.page.split('/').map(encodeURIComponent).join('/') : imgOf(s));
+  const imgOf = (s) => s?.file && A.blobs?.[s.file] || s?.file && 'images/' + s.file.split('/').map(encodeURIComponent).join('/');
+  const pageOf = (s) => (s?.page ? A.blobs?.[s.page] || 'images/' + s.page.split('/').map(encodeURIComponent).join('/') : imgOf(s));
+  const where = (e) => placeName(e.place) || e.placeText || '';
   const placeName = (id) => { const p = ix.places.get(id); return p ? [p.name, p.region, p.country].filter(Boolean).join(', ') : ''; };
   const mark = (g) => h('span', { class: 'mark m-' + g }, g);
   const tag = (id) => who(id) && btn([h('i', { class: 'dot', style: 'background:' + tint(rel(id).branch) }), who(id).name], () => openPerson(id), { class: 'tag' });
   const cite = (id) => { const s = ix.sources.get(id); return s && btn([s.title, s.reference && ', ' + s.reference], () => openSource(id), { class: 'cite' }); };
   const sources = [...A.sources].sort((a, b) => K.sortKey(a.date).localeCompare(K.sortKey(b.date)));
   const events = [...A.events].sort((a, b) => K.sortKey(a.date).localeCompare(K.sortKey(b.date)));
+  const byPlace = d3.group(events.filter((e) => e.place), (e) => e.place);
+  const cites = (e) => [e.sources.map(cite), e.withheld && h('span', { class: 'cite', style: 'text-decoration:none' }, 'A source is withheld because it also names a living person.')];
+  /* Long lists are drawn a piece at a time as the reader nears the end. */
+  function lazy(box, list, make, step) {
+    let i = 0;
+    const end = h('div', { style: 'height:1px' });
+    const more = () => { end.remove(); box.append(...list.slice(i, (i += step)).map(make)); if (i < list.length) { box.append(end); io.unobserve(end); io.observe(end); } else io.disconnect(); };
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && more(), { root: $('#view'), rootMargin: '900px' });
+    more();
+    return box;
+  }
   const icon = (d) => h('span', { html: `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${d}"/></svg>`, style: 'display:grid' });
+
+  const fold = (s) => (s || '').normalize('NFD').replace(/\p{M}/gu, '').replace(/[łŁ]/g, 'l').toLowerCase();
 
   document.title = A.meta.title;
   $('#brandname').textContent = A.meta.title;
@@ -92,6 +106,7 @@
   /* ---------- 1. Tree ---------- */
   const deepest = Math.max(1, ...[...ix.slots].filter(([, s]) => !s.empty).map(([n]) => K.gen(n)));
   const MAXGEN = Math.min(20, deepest + 1);
+  const slotsIn = (g) => (g <= 6 ? d3.range(2 ** g, 2 ** (g + 1)) : [...ix.slots.keys()].filter((n) => K.gen(n) === g).sort((a, b) => a - b));
   const slotWord = (n) => { const g = K.gen(n), p = n % 2 ? 'mother' : 'father'; return g === 1 ? p : g === 2 ? 'grand' + p : (g === 3 ? 'great-grand' : `${g - 2}× great-grand`) + p; };
   const liveSlot = (n, leads) => { const s = ix.slots.get(n); return s && (!s.lead || leads) ? s : null; };
   let selected = null, goTo = null;
@@ -99,12 +114,12 @@
   function tree(root) {
     let gens = +(store('gens') || Math.min(Math.max(4, deepest), 8)), leads = store('leads') !== 'off', mode = store('tmode') || 'fan';
     const tally = h('div', { class: 'tally' }), key = h('div', { class: 'legend' },
-      h('span', {}, h('i'), 'Probable, record-backed'), h('span', {}, h('i', { class: 'll' }), 'Lead, unproven'), h('span', {}, h('i', { class: 'le' }), 'Unknown'));
+      h('span', {}, h('i'), 'Probable'), h('span', {}, h('i', { class: 'll' }), 'Lead, unproven'), h('span', {}, h('i', { class: 'le' }), 'Unknown'));
     const gensLabel = h('span', { class: 'count' }), stage = h('div');
     const { stage: st } = split(root, [
       h('h2', {}, 'Ancestors'),
       h('p', { class: 'soft', style: 'font-size:13.5px;margin:6px 0 0' }, 'Each ring is one generation back from you. Click any slot, filled or empty.'),
-      h('section', {}, h('span', { class: 'sc' }, 'Layout'), h('div', { class: 'choice' }, ['fan', 'ladder'].map((m) => btn(cap(m), () => { mode = m; store('tmode', m); draw(true); }, { 'aria-pressed': String(m === mode), 'data-m': m })))),
+      h('section', {}, h('span', { class: 'sc' }, 'Layout'), h('div', { class: 'choice' }, ['fan', 'ladder', 'people'].map((m) => btn(cap(m), () => { mode = m; store('tmode', m); draw(true); }, { 'aria-pressed': String(m === mode), 'data-m': m })))),
       h('section', {}, h('span', { class: 'sc' }, ['Generations ', gensLabel]),
         h('input', { class: 'rng', type: 'range', min: 2, max: MAXGEN, value: gens, 'aria-label': 'Generations shown', oninput: (e) => { gens = +e.target.value; store('gens', gens); draw(true); } })),
       h('section', {}, h('label', { class: 'swap' }, 'Show leads', h('input', { type: 'checkbox', role: 'switch', ...(leads && { checked: true }), onchange: (e) => { leads = e.target.checked; store('leads', leads ? 'on' : 'off'); draw(true); } }))),
@@ -115,16 +130,37 @@
     const draw = (refit) => {
       gensLabel.textContent = gens;
       root.querySelectorAll('.choice [data-m]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === mode)));
-      const known = [], lead = [], gap = [];
-      for (let n = 2; n < 2 ** (gens + 1); n++) { if (K.gen(n) > gens) continue; const s = ix.slots.get(n); if (!s || s.empty) gap.push(n); else (s.lead ? lead : known).push(n); }
-      tally.replaceChildren(h('b', {}, String(known.length)), 'held by records', h('b', {}, String(lead.length)), 'leads', h('b', {}, String(gap.length)), 'still unknown');
+      let known = 0, lead = 0;
+      for (const [n, s] of ix.slots) if (n > 1 && !s.empty && K.gen(n) <= gens) s.lead ? lead++ : known++;
+      const gap = 2 ** (gens + 1) - 2 - known - lead;
+      tally.replaceChildren(h('b', {}, String(known)), 'probable', h('b', {}, String(lead)), 'leads', h('b', {}, gap.toLocaleString('en')), 'still unknown', h('b', {}, A.people.length.toLocaleString('en')), 'people in the whole tree');
       stage.replaceChildren();
+      st.style.overflow = mode === 'people' ? 'auto' : '';
+      if (mode === 'people') { goTo = null; return roll(stage, st); }
       api = (mode === 'fan' ? fan : ladder)(stage, gens, leads);
       stage.append(toolbar(api));
       if (refit) api.fit();
     };
     draw(false);
     st.scrollTop = 0;
+  }
+
+  /* Everyone in the archive, by surname */
+  const SUFFIX = /^(jr|sr|i|ii|iii|iv|v|\(kia\))\.?$/i;
+  const surname = (n) => { const w = n.replace(/["“”(].*?["“”)]/g, ' ').trim().split(/\s+/).filter((x) => !SUFFIX.test(x)); return w.at(-1) || n; };
+  function roll(stage, scroller) {
+    const all = A.people.map((p) => ({ p, s: surname(p.name), f: fold(p.name + ' ' + (p.aka || []).join(' ')) })).sort((a, b) => a.s.localeCompare(b.s) || a.p.name.localeCompare(b.p.name));
+    const body = h('tbody'), n = h('span', { class: 'count' });
+    const draw = (q) => {
+      const w = fold(q).split(/\s+/).filter(Boolean), hit = all.filter((x) => w.every((y) => x.f.includes(y)));
+      n.textContent = `${hit.length.toLocaleString('en')} people`;
+      body.replaceChildren();
+      lazy(body, hit, ({ p }) => h('tr', {}, h('td', { class: 't' }, btn(p.name, () => openPerson(p.id))), h('td', { class: 'soft' }, K.isLiving(p) ? 'Living' : K.life(ix, p.id)), h('td', { class: 'soft' }, h('i', { class: 'dot', style: 'margin-right:8px;background:' + tint(rel(p.id).branch) }), cap(rel(p.id).text))), 120);
+    };
+    stage.append(h('div', { class: 'roll' }, h('div', { style: 'display:flex;gap:14px;align-items:center;margin-bottom:18px' }, h('input', { class: 'field', type: 'search', placeholder: 'Filter by name', 'aria-label': 'Filter people by name', style: 'max-width:300px;background:var(--sheet)', oninput: (e) => draw(e.target.value) }), n),
+      h('table', { class: 'idx' }, h('thead', {}, h('tr', {}, ['Name', 'Lived', 'Relation to you'].map((t) => h('th', { scope: 'col' }, t)))), body)));
+    draw('');
+    scroller.scrollTop = 0;
   }
 
   function cellBits(n, leads) {
@@ -160,12 +196,12 @@
       return d3.zoomIdentity.translate(W / 2, (H + (R - 10) * k) / 2).scale(k);
     };
     const texts = [];
-    const api = zoomer(svg, layer, [0.05, 60], fit, (t) => texts.forEach((c) => { const on = c.f * t.k >= 4.6; if (on !== c.on) { c.on = on; c.el.style.display = on ? '' : 'none'; } }));
+    const api = zoomer(svg, layer, [0.02, 3000], fit, (t) => texts.forEach((c) => { const on = c.f * t.k >= 4.6; if (on !== c.on) { c.on = on; c.el.style.display = on ? '' : 'none'; } }));
     for (let g = 1; g <= gens; g++) {
       rings.append('path').attr('d', arc({ innerRadius: ring(g), outerRadius: ring(g), startAngle: -Math.PI / 2, endAngle: Math.PI / 2 })).attr('stroke', 'none');
       rings.append('text').attr('x', 0).attr('y', -(ring(g) + outer(g)) / 2 + 3).attr('transform', `rotate(-90)`).attr('transform-origin', '0 0').text('');
     }
-    for (let g = 0; g <= gens; g++) for (let n = 2 ** g; n < 2 ** (g + 1); n++) {
+    for (let g = 0; g <= gens; g++) for (const n of slotsIn(g)) {
       const b = cellBits(n, leads);
       if (!b.known && g > 6 && !cellBits(Math.floor(n / 2), leads).known) continue;
       const [a0, a1] = span(n);
@@ -189,7 +225,7 @@
     api.set(fit());
     goTo = (n) => {
       const { width: W, height: H } = svg.node().getBoundingClientRect(), g = K.gen(n), r = g ? (ring(g) + outer(g)) / 2 : 0, [a, b2] = span(n), m = (a + b2) / 2;
-      const k = Math.max(fit().k, Math.min(34, 15 / fontFor(g)));
+      const k = Math.max(fit().k, Math.min(2500, 15 / fontFor(g)));
       api.to(d3.zoomIdentity.translate(W / 2 - (W > 980 && !$('#panel').hidden ? 215 : 0), H * (W > 900 ? 0.52 : 0.3)).scale(k).translate(-r * Math.sin(m), r * Math.cos(m)));
     };
     if (selected) document.querySelector(`.cell[data-n="${selected}"]`)?.classList.add('sel');
@@ -200,21 +236,27 @@
     const svg = d3.select(stage).append('svg').attr('class', 'plot lad').attr('role', 'group').attr('aria-label', 'Pedigree chart of ancestors');
     hatch(svg.append('defs'));
     const layer = svg.append('g');
-    const W = 196, H = 44, GAPX = 64, GAPY = 12, rows = 2 ** gens;
-    const y = (n) => { const g = K.gen(n), i = n - 2 ** g, unit = (H + GAPY) * 2 ** (gens - g); return i * unit + unit / 2; };
+    const W = 196, H = 44, GAPX = 64, GAPY = 12;
+    // Only known people and the first gap above each get a row, so long lines don't drown in blanks.
+    const ys = new Map();
+    let rows = 0;
+    (function lay(n) {
+      const more = K.gen(n) < gens && cellBits(n, leads).known;
+      if (more) { lay(2 * n); lay(2 * n + 1); ys.set(n, (ys.get(2 * n) + ys.get(2 * n + 1)) / 2); } else ys.set(n, (rows++ + 0.5) * (H + GAPY));
+    })(1);
+    const y = (n) => ys.get(n) ?? ys.get(1);
     const x = (n) => K.gen(n) * (W + GAPX);
     const total = rows * (H + GAPY);
     const fit = () => {
       const { width: w, height: hh } = svg.node().getBoundingClientRect();
       const wide = (w - 48) / ((gens + 1) * (W + GAPX));     // every generation across the screen
       const tall = (hh - 48) / total;                        // every row down it
-      const k = Math.max(Math.min(wide, 1), Math.min(tall, 0.34)); // never shrink past reading size
+      const k = Math.min(1, Math.max(wide, tall, 0.55)); // never shrink past reading size
       return d3.zoomIdentity.translate(24, hh / 2 - y(1) * k).scale(k);
     };
     const api = zoomer(svg, layer, [0.02, 12], fit);
-    for (let g = 0; g <= gens; g++) for (let n = 2 ** g; n < 2 ** (g + 1); n++) {
-      const b = cellBits(n, leads);
-      if (!b.known && g > 4 && !cellBits(Math.floor(n / 2), leads).known) continue;
+    for (const n of [...ys.keys()].sort((a, b) => a - b)) {
+      const b = cellBits(n, leads), g = K.gen(n);
       if (g) {
         const p = Math.floor(n / 2);
         layer.append('path').attr('class', 'join').attr('d', `M${x(p) + W},${y(p)} H${x(n) - GAPX / 2} V${y(n)} H${x(n)}`);
@@ -241,26 +283,30 @@
   /* ---------- 2. Artifacts ---------- */
   function artifacts(root) {
     let mode = store('amode') || 'index';
+    let term = '';
+    const seek = h('input', { class: 'field', type: 'search', placeholder: 'Filter records', 'aria-label': 'Filter records', style: 'width:190px;background:var(--sheet)', oninput: (e) => { term = fold(e.target.value); draw(); } });
     const body = h('div'), choice = h('div', { class: 'choice', role: 'group', 'aria-label': 'Layout', style: 'width:220px' });
     const read = { image: 'Image read', transcript: 'Transcript', index: 'Citation only', testimony: 'Family testimony' };
     const draw = () => {
       choice.replaceChildren(...[['index', 'Finding aid'], ['plates', 'Contact sheet']].map(([m, t]) => btn(t, () => { mode = m; store('amode', m); draw(); }, { 'aria-pressed': String(m === mode) })));
       if (!sources.length) return body.replaceChildren(h('div', { class: 'empty' }, h('p', {}, 'No records yet.'), h('p', {}, 'Every source lands here as it is found.')));
+      const w = term.split(/\s+/).filter(Boolean), hits = sources.filter((s) => (mode === 'index' || s.file) && w.every((x) => fold([s.title, s.archive, s.reference, s.date].join(' ')).includes(x)));
+      if (!hits.length) return body.replaceChildren(h('div', { class: 'empty' }, h('p', {}, 'No record matches that.')));
       body.replaceChildren(mode === 'index'
-        ? h('div', { style: 'overflow-x:auto' }, h('table', { class: 'idx' },
+        ? h('div', { style: 'overflow-x:auto' }, h('table', { class: 'idx recs' },
             h('thead', {}, h('tr', {}, ['Date', 'Record', 'Archive and reference', 'Read from'].map((t) => h('th', { scope: 'col' }, t)))),
-            h('tbody', {}, sources.map((s) => h('tr', {},
+            lazy(h('tbody'), hits, (s) => h('tr', {},
               h('td', { class: 'soft', style: 'white-space:nowrap' }, s.date ? K.fmtDate(s.date) : '—'),
               h('td', { class: 't' }, btn(s.title, () => openSource(s.id))),
               h('td', { class: 'soft' }, [s.archive, s.reference, s.imageNo && 'image ' + s.imageNo].filter(Boolean).join(', ')),
-              h('td', { class: 'soft', style: 'white-space:nowrap' }, read[s.read] || s.read))))))
-        : h('div', { class: 'sheetgrid' }, sources.map((s) => btn([
+              h('td', { class: 'soft', style: 'white-space:nowrap' }, read[s.read] || s.read)), 100)))
+        : h('div', { class: 'sheetgrid' }, hits.map((s) => btn([
             s.file ? h('img', { class: 'im', src: imgOf(s), alt: s.title, loading: 'lazy' }) : h('span', { class: 'im none' }, s.read === 'index' ? 'Citation only, image not seen' : 'No image saved'),
             h('b', {}, s.title), h('small', {}, [s.date && K.fmtDate(s.date), s.archive].filter(Boolean).join(' · '))], () => openSource(s.id), { class: 'plate' }))));
     };
     draw();
     root.append(h('div', { class: 'sheet' }, h('div', { class: 'head' }, h('h2', {}, 'Artifacts'),
-      h('div', { class: 'right' }, h('span', { class: 'count' }, `${sources.length} records · ${sources.filter((s) => s.file).length} with an image`), choice)), body));
+      h('div', { class: 'right' }, h('span', { class: 'count' }, `${sources.length.toLocaleString('en')} records · ${sources.filter((s) => s.file).length} with an image`), seek, choice)), body));
   }
 
   /* ---------- 3. Timeline ---------- */
@@ -274,20 +320,21 @@
       const list = events.filter((e) => mode === 'all' || e.story);
       if (!list.length) return body.replaceChildren(h('div', { class: 'empty' }, h('p', {}, events.length ? 'No stories written yet.' : 'No dated events yet.'),
         h('p', {}, events.length ? 'Switch to all events to see what is recorded.' : 'Events of living people are never shown.')));
-      body.replaceChildren(...d3.groups(list, (e) => K.year(e.date) ?? 'Undated').map(([yr, evs]) => h('section', { class: 'band' }, h('h3', {}, String(yr)),
+      body.replaceChildren();
+      lazy(body, d3.groups(list, (e) => K.year(e.date) ?? 'Undated'), ([yr, evs]) => h('section', { class: 'band' }, h('h3', {}, String(yr)),
         h('div', {}, evs.map((e) => (mode === 'all'
           ? h('div', { class: 'row' }, h('span', { class: 'd' }, K.fmtDate(e.date)),
-              h('div', {}, h('span', { class: 't' }, e.title + ' '), isLead(e) && mark('Possible'),
-                h('div', { class: 'soft', style: 'font-size:12.5px' }, placeName(e.place)), e.sources.map(cite)))
+              h('div', {}, h('span', { class: 't' }, e.title + ' '), isLead(e) && mark('Lead'),
+                h('div', { class: 'soft', style: 'font-size:12.5px' }, where(e)), h('div', { class: 'tags' }, e.people.slice(0, 12).map((p) => tag(p.id)))))
           : h('article', { class: 'entry' },
               h('div', {}, h('h4', {}, e.title),
-                h('div', { class: 'meta' }, [K.fmtDate(e.date), placeName(e.place)].filter(Boolean).join(' · '), isLead(e) && mark('Lead')),
+                h('div', { class: 'meta' }, [K.fmtDate(e.date), where(e)].filter(Boolean).join(' · '), isLead(e) && mark('Lead')),
                 h('p', {}, e.story), h('div', { class: 'tags' }, e.people.map((p) => tag(p.id)))),
-              h('div', {}, pic(e)))))))));
+              h('div', {}, pic(e))))))), 25);
     };
     draw();
     root.append(h('div', { class: 'sheet' }, h('div', { class: 'head' }, h('h2', {}, 'Timeline'),
-      h('div', { class: 'right' }, h('span', { class: 'count' }, `${events.length} events`), choice)), body));
+      h('div', { class: 'right' }, h('span', { class: 'count' }, `${events.length.toLocaleString('en')} events`), choice)), body));
   }
 
   /* ---------- 4. Places ---------- */
@@ -297,7 +344,10 @@
     let lo = min, hi = max, picked = null;
     const list = h('div', { class: 'plist' }), hist = h('div', { class: 'hist' }), label = h('span', { class: 'count' }), q = h('input', { class: 'field', type: 'search', placeholder: 'Find a place', 'aria-label': 'Find a place', oninput: () => fill() });
     const inRange = (e) => { const y = K.year(e.date); return y ? y >= lo && y <= hi : lo === min && hi === max; };
-    const at = (id) => events.filter((e) => e.place === id && inRange(e));
+    let counts = new Map();
+    const at = (id) => ({ length: counts.get(id) || 0 });
+    const recount = () => { counts = new Map([...byPlace].map(([id, l]) => [id, l.filter(inRange).length])); };
+    recount();
     const { stage } = split(root, [
       h('h2', {}, 'Places'),
       h('p', { class: 'soft', style: 'font-size:13.5px;margin:6px 0 0' }, 'Towns named in the records. Markers join up as you zoom out.'),
@@ -350,12 +400,13 @@
     function fill() {
       const term = q.value.toLowerCase();
       const rows = A.places.map((p) => [p, at(p.id).length]).filter(([p, n]) => n && placeName(p.id).toLowerCase().includes(term)).sort((a, b) => b[1] - a[1]);
-      list.replaceChildren(...(rows.length ? rows.map(([p, n]) => btn([h('b', {}, p.name), h('span', {}, String(n))], () => { picked = p.id; openPlace([p.id], inRange); api.to(frame(pts.filter((s) => s.p.id === p.id), 900)); }, { title: placeName(p.id) }))
+      list.replaceChildren(...(rows.length ? rows.map(([p, n]) => btn([h('b', {}, p.name), h('span', {}, String(n))], () => { picked = p.id; openPlace([p.id], inRange); api.to(frame(pts.filter((s) => s.p.id === p.id), 60)); }, { title: placeName(p.id) }))
         : [h('p', { class: 'soft', style: 'font-size:13px' }, 'Nothing in these years.')]));
     }
     const bins = d3.range(0, 20).map((i) => { const a = min + ((max - min) * i) / 20, b = min + ((max - min) * (i + 1)) / 20; return { a, b, n: years.filter((y) => y >= a && y <= b).length }; });
     const top = Math.max(1, ...bins.map((b) => b.n));
     const upd = () => {
+      recount();
       label.textContent = lo === hi ? lo : `${lo}–${hi}`;
       hist.replaceChildren(...bins.map((b) => h('i', { class: b.b >= lo && b.a <= hi ? 'on' : '', style: `height:${(b.n / top) * 100}%`, title: `${Math.round(b.a)}–${Math.round(b.b)}: ${b.n}` })));
       plot(); fill();
@@ -365,14 +416,15 @@
     if (!years.length) list.replaceChildren(h('p', { class: 'soft', style: 'font-size:13px' }, 'No places yet. Towns appear once a sourced event names one.'));
   }
   function openPlace(ids, inRange) {
-    const evs = events.filter((e) => ids.includes(e.place) && inRange(e)), seen = new Map();
-    const verb = { birth: 'born', baptism: 'baptised', marriage: 'married', death: 'died', burial: 'buried', pension: 'swore his pension claim' };
-    for (const e of evs) for (const p of K.principals(e)) { if (!seen.has(p)) seen.set(p, new Set()); seen.get(p).add(`${verb[e.type] || e.type} ${K.year(e.date) ?? ''}`.trim()); }
+    const evs = ids.flatMap((i) => byPlace.get(i) || []).filter(inRange), seen = new Map();
+    const verb = { birth: 'born', baptism: 'baptised', marriage: 'married', death: 'died', burial: 'buried', pension: 'swore his pension claim', census: 'in the census', residence: 'lived here', probate: 'probate', arrival: 'arrived', departure: 'left', military: 'military service' };
+    for (const e of evs) for (const p of K.principals(e)) { if (!seen.has(p)) seen.set(p, new Map()); const v = verb[e.type] || e.type, m = seen.get(p); if (!m.has(v)) m.set(v, new Set()); if (e.date) m.get(v).add(K.year(e.date)); }
+    for (const [p, m] of seen) seen.set(p, [...m].map(([v, y]) => [v, [...y].join(', ')].filter(Boolean).join(' ')));
     const imgs = new Set([...evs.flatMap((e) => e.sources), ...sources.filter((s) => ids.includes(s.place)).map((s) => s.id)].filter((s) => ix.sources.get(s)?.file));
     const ys = evs.map((e) => K.year(e.date)).filter(Boolean), p = ix.places.get(ids[0]), rows = h('div');
     const draw = (term) => {
       const hit = [...seen].filter(([w, v]) => (who(w).name + ' ' + [...v].join(' ')).toLowerCase().includes(term.toLowerCase()));
-      rows.replaceChildren(...(hit.length ? hit.map(([w, v]) => h('div', { class: 'item' }, tag(w), h('div', { class: 'soft', style: 'font-size:12.5px;margin-top:4px' }, cap([...v].join(', '))))) : [h('p', { class: 'soft' }, 'No one here matches that.')]));
+      rows.replaceChildren(...(hit.length ? hit.map(([w, v]) => h('div', { class: 'item' }, tag(w), h('div', { class: 'soft', style: 'font-size:12.5px;margin-top:4px' }, cap([...v].join('; '))))) : [h('p', { class: 'soft' }, 'No one here matches that.')]));
     };
     draw('');
     sheet(tint('none'), h('h2', {}, ids.map((i) => ix.places.get(i).name).join(' and ')),
@@ -389,7 +441,7 @@
     const r = K.renderSummary(ix, A.summary, imgOf), gaps = openSlots();
     const body = h('div', { html: r.html || '<p>This narrative is written from the records only. It begins when the first one is read.</p>' });
     const essay = h('article', { class: 'essay' }, h('h1', {}, A.meta.title), h('p', { class: 'by soft' }, A.meta.subtitle || ''),
-      h('div', { class: 'acts' }, h('a', { href: 'family-summary.html', download: 'family-summary.html' }, 'Download'), btn('Print or save as PDF', () => print())), body);
+      h('div', { class: 'acts' }, h('a', { href: A.summaryHtml ? URL.createObjectURL(new Blob([A.summaryHtml], { type: 'text/html' })) : 'family-summary.html', download: 'family-summary.html' }, 'Download'), btn('Print or save as PDF', () => print())), body);
     const secs = [...r.sections];
     essay.append(h('h2', { id: 'sec-open' }, 'Still open'));
     secs.push({ id: 'sec-open', title: 'Still open' });
@@ -457,12 +509,14 @@
     const sids = new Set([...evs.flatMap((e) => e.sources), ...Object.values(par).flatMap((l) => l.sources), ...sources.filter((s) => (s.people || []).includes(id)).map((s) => s.id)]);
     const mySrc = sources.filter((s) => sids.has(s.id)), proofs = A.proofs.filter((x) => x.child === id || x.parent === id), done = A.searches.filter((s) => s.person === id);
     const asRole = (e) => { const x = e.people.find((q) => q.id === id)?.role; return x && x !== 'principal' ? ` (as ${x})` : ''; };
+    const noteOf = (e) => e.people.find((q) => q.id === id)?.note;
+    const may = (ix.mayHave.get(id) || []).filter((l) => !kids.some((k) => k.child === l.child));
     const TABS = {
       Story: () => alive ? [h('p', { class: 'prose' }, 'Living. Only the name is shown.')] : [
         p.story ? p.story.split(/\n\n/).map((t) => h('p', { class: 'prose' }, t)) : h('p', { class: 'prose soft' }, 'No story written yet.'),
         mySrc.some((s) => s.file) && h('div', { class: 'strip' }, mySrc.filter((s) => s.file).map((s) => h('img', { src: imgOf(s), alt: s.title, loading: 'lazy', onclick: () => openSource(s.id) }))),
         h('h3', {}, 'Life events'),
-        evs.length ? evs.map((e) => h('div', { class: 'item' }, h('span', { class: 'soft', style: 'font-size:12.5px' }, [K.fmtDate(e.date), placeName(e.place)].filter(Boolean).join(' · ')), h('b', {}, e.title + asRole(e)), e.sources.map(cite))) : h('p', { class: 'soft' }, 'None recorded.')],
+        evs.length ? evs.map((e) => h('div', { class: 'item' }, h('span', { class: 'soft', style: 'font-size:12.5px' }, [K.fmtDate(e.date), where(e)].filter(Boolean).join(' · ')), h('b', {}, e.title + asRole(e)), noteOf(e) && h('span', { class: 'soft', style: 'font-size:13px;display:block' }, 'Entered as: ' + noteOf(e)), e.people.length > 1 && e.type === 'census' && h('div', { class: 'tags' }, e.people.filter((x) => x.id !== id).slice(0, 14).map((x) => tag(x.id))), cites(e))) : h('p', { class: 'soft' }, 'None recorded.')],
       Family: () => [
         ['father', 'mother'].map((role) => {
           const l = par[role], cand = (ix.leadsAt.get(id + '|' + role) || []).filter((x) => x.grade !== 'Disproven');
@@ -470,11 +524,12 @@
         }),
         K.spouses(ix, id).length && [h('h3', {}, 'Married'), h('div', { class: 'tags' }, K.spouses(ix, id).map(tag))],
         kids.length && [h('h3', {}, 'Children'), kids.map((l) => h('div', { style: 'margin:6px 0' }, tag(l.child), ' ', mark(l.grade)))],
+        may.length && [h('h3', {}, 'Possible children'), h('p', { class: 'soft', style: 'font-size:13px;margin:0 0 6px' }, 'Named in the family tree, not yet held up by a record.'), may.map((l) => h('div', { style: 'margin:6px 0' }, tag(l.child), ' ', mark(l.grade)))],
         sib.size && [h('h3', {}, 'Brothers and sisters'), h('div', { class: 'tags' }, [...sib].map(tag))]],
       Sources: () => [
         proofs.map((x) => h('div', { class: 'note' }, h('b', { class: 'n' }, x.title), h('p', {}, h('b', {}, 'Question. '), x.question), h('p', {}, h('b', {}, 'Evidence. '), x.evidence), h('p', {}, h('b', {}, 'Conflicts. '), x.conflicts), h('p', {}, h('b', {}, 'Conclusion. '), x.conclusion), x.sources.map(cite))),
         mySrc.length ? mySrc.map((s) => h('div', { class: 'item' }, btn(h('b', {}, s.title), () => openSource(s.id)), h('span', { class: 'soft', style: 'font-size:12.5px' }, K.cite({ ...s, title: '' })))) : h('p', { class: 'soft' }, alive ? 'Withheld: living person.' : 'No sources yet.')],
-      Notes: () => [p.notes && h('p', { class: 'prose' }, p.notes), mine.length && [h('h3', {}, 'Leads'), mine.map(leadNote)], done.length && [h('h3', {}, 'Searches'), done.map(searchNote)],
+      Notes: () => [p.aka?.length && h('p', { class: 'soft' }, 'Also entered as ' + p.aka.join('; ') + '.'), p.notes && p.notes.split('\n\n').map((t) => h('p', { class: 'prose' }, t)), mine.length && [h('h3', {}, 'Leads'), mine.map(leadNote)], done.length && [h('h3', {}, 'Searches'), done.map(searchNote)],
         !p.notes && !mine.length && !done.length && h('p', { class: 'soft' }, 'No notes.')],
     };
     const bar = h('div', { class: 'tabs', role: 'tablist' }), body = h('div', { role: 'tabpanel' });
@@ -528,7 +583,7 @@
         h('p', { class: 'soft', style: 'font-size:13px' }, { image: 'Read from the original image.', transcript: 'Read from a transcript.', index: 'Citation only; the original has not been read.', testimony: 'Family testimony, not a record.' }[s.read]),
         s.url && h('a', { class: 'cite', href: s.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open at the archive')),
       frame,
-      h('div', { class: 'filmstrip' }, sources.map((q, j) => (q.file
+      h('div', { class: 'filmstrip' }, sources.slice(Math.max(0, i - 25), i + 26).map((q) => [q, sources.indexOf(q)]).map(([q, j]) => (q.file
         ? h('img', { src: imgOf(q), alt: q.title, class: j === i ? 'cur' : '', loading: 'lazy', onclick: () => openSource(q.id), title: q.title })
         : h('span', { class: j === i ? 'cur' : '', role: 'button', tabindex: 0, title: q.title, onclick: () => openSource(q.id), onkeydown: (e) => e.key === 'Enter' && openSource(q.id) })))));
     v.hidden = false;
@@ -539,14 +594,13 @@
   function closeSource() { $('#viewer').hidden = true; if (vBack?.isConnected) vBack.focus({ preventScroll: true }); }
 
   /* ---------- Search ---------- */
-  const fold = (s) => (s || '').normalize('NFD').replace(/\p{M}/gu, '').replace(/[łŁ]/g, 'l').toLowerCase();
   const items = [
     ...A.people.map((p) => ({ t: p.name, k: [cap(rel(p.id).text), K.life(ix, p.id)].filter(Boolean).join(' · '), x: (p.aka || []).join(' '), go: () => openPerson(p.id) })),
     ...A.leads.filter((l) => !l.person).map((l) => ({ t: l.name, k: 'Lead', go: () => { const e = [...ix.slots].find(([, s]) => s.child === l.child && s.role === l.role); e ? openSlot(e[0]) : openPerson(l.child, 'Notes'); } })),
     ...A.places.map((p) => ({ t: p.name, k: 'Place', x: placeName(p.id), go: () => openPlace([p.id], () => true) })),
     ...sources.map((s) => ({ t: s.title, k: 'Record', x: [s.archive, s.reference, s.transcription].join(' '), go: () => openSource(s.id) })),
-    ...events.map((e) => ({ t: e.title, k: 'Event · ' + K.fmtDate(e.date), x: placeName(e.place), go: () => openPerson(K.principals(e)[0]) })),
-  ].map((i) => ({ ...i, f: fold(`${i.t} ${i.k} ${i.x || ''}`) }));
+    ...events.map((e) => ({ t: e.title, k: 'Event · ' + K.fmtDate(e.date), x: where(e), go: () => openPerson(K.principals(e)[0]) })),
+  ].map((i) => ({ ...i, f: fold(`${i.t} ${i.k} ${i.x || ''}`), n: fold(i.t) }));
   let sBack = null;
   function openSearch() {
     if (!$('#palette').hidden) return;

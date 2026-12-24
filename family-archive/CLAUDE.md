@@ -22,3 +22,8 @@ What the owner says about their family is `read: "testimony"`: a starting point,
 
 ## After each round
 Run `node check.mjs` and `node build.mjs`, add a plain-language note to `research/`, then tell the owner what's new, what is proven versus a lead, what blocked you and what comes next. The cloud container is temporary: send the owner a zip of the folder every round.
+
+## Online copy
+- `node build.mjs --deploy` writes `deploy/`, the only folder that may go online. All data in it is encrypted with the passphrase in `data/passphrase.txt`. Never host `dist/`, which is readable by anyone.
+- The online copy is its own Vercel project, separate from the briefing app in the repo root: `cd deploy && npx vercel deploy --prod`.
+- `data/import.py <file.ged>` rebuilds the data from a family-tree export. Hand-written stories and sources live in `data/hand.json`, so a re-import keeps them.
