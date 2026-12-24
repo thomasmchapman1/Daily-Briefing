@@ -44,9 +44,10 @@ if (process.argv.includes('--deploy')) {
   const passFile = join(base, 'data', 'passphrase.txt'), ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
   if (!existsSync(passFile)) writeFileSync(passFile, Array.from({ length: 4 }, () => Array.from({ length: 5 }, () => ABC[randomInt(ABC.length)]).join('')).join('-') + '\n', { mode: 0o600 })
   const pass = readFileSync(passFile, 'utf8').toUpperCase().replace(/[^A-Z0-9]/g, '')
-  if (pass.length < 16) throw new Error('The passphrase needs at least 16 letters and digits.')
+  if (!pass) throw new Error('data/passphrase.txt is empty.')
+  if (pass.length < 16) console.warn('  note   short passphrase: anyone who has the link could find it by trying words')
   const blobs = Object.fromEntries(a.sources.flatMap((s) => [s.file, s.page]).filter(Boolean).map((f) => [f, `data:image/${MIME[extname(f).toLowerCase()] || 'jpeg'};base64,` + readFileSync(join(images, f)).toString('base64')]))
-  const salt = randomBytes(16), iv = randomBytes(12), iterations = 600000
+  const salt = randomBytes(16), iv = randomBytes(12), iterations = 2000000
   const c = createCipheriv('aes-256-gcm', pbkdf2Sync(pass, salt, iterations, 32, 'sha256'), iv)
   const data = Buffer.concat([c.update(gzipSync(JSON.stringify({ ...a, blobs, summaryHtml: readFileSync(join(dist, 'family-summary.html'), 'utf8') }))), c.final(), c.getAuthTag()])
   const out = join(base, 'deploy'), pub = join(out, 'public')
