@@ -10,11 +10,13 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<header id="title"></header>
+<header id="bar">
+  <div class="brand"><h1 id="brandname"></h1><p id="brandsub"></p></div>
+  <nav id="tabs" aria-label="Views"></nav>
+  <button id="find" type="button" class="seek"><span>Search</span><kbd>⌘K</kbd></button>
+</header>
+<p id="banner" hidden></p>
 <main id="view" tabindex="-1"></main>
-<nav id="switch" class="pill" aria-label="Views"></nav>
-<div id="topright"><button id="find" class="pill btn" type="button"><span>Search</span><kbd>⌘K</kbd></button></div>
-<div id="zoom" class="pill" role="group" aria-label="Zoom"></div>
 <aside id="panel" hidden aria-label="Details"></aside>
 <div id="viewer" hidden role="dialog" aria-modal="true" aria-label="Source viewer"></div>
 <div id="palette" hidden role="dialog" aria-modal="true" aria-label="Search"></div>
