@@ -17,7 +17,7 @@ What the owner says about their family is `read: "testimony"`: a starting point,
 ## Limits
 - The owner signs in to sites. Never create accounts, enter passwords, pay, or get past a CAPTCHA or human check. Stop and say exactly what to do.
 - Contact nobody without asking. Respect each site's terms. Few tabs, closed when done.
-- Living people: names only. Anyone not marked `living: false` counts as living, and the builder strips them. It can't read free text, so keep details of living people out of stories, notes, leads and `summary.md`.
+- Living people are shown in full, at the owner's instruction of 24 December 2026: `data/meta.json` has `"redactLiving": false`. The redaction code is kept and still tested, so setting that back to `true` restores names-only at the next build. Anyone not marked `living: false` counts as living.
 - No social security, case or certificate ID numbers anywhere. Redact them in images before saving.
 - The DNA raw file lives in `dna/`, gitignored. It never enters the site, the online copy or any upload. Cousin-match names are living people: keep them out of `data/` and out of anything shareable.
 

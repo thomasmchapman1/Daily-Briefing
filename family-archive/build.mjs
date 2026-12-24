@@ -19,7 +19,9 @@ warnings.filter((w) => !w.endsWith('index only. Find the original image.')).forE
 if (unread) console.warn(`  note   ${unread} sources are citations only; their images have not been read`)
 if (errors.length) { errors.forEach((e) => console.error('  ERROR  ' + e)); console.error(`\n${errors.length} problem(s). Nothing was built.`); process.exit(1) }
 
-const a = redact(full)
+// meta.redactLiving: false keeps living people whole in the build, at the owner's instruction (24 Dec 2026).
+const hide = full.meta.redactLiving !== false
+const a = hide ? redact(full) : structuredClone(full)
 for (const d of DESIGNS) {
   const dist = join(base, d.out)
   rmSync(dist, { recursive: true, force: true })
@@ -34,7 +36,7 @@ const dist = join(base, DESIGNS[0].out)
 const K = globalThis.Kin, MIME = { '.jpg': 'jpeg', '.jpeg': 'jpeg', '.png': 'png', '.webp': 'webp', '.svg': 'svg+xml' }
 const r = K.renderSummary(K.index(a), a.summary, (s) => s.file && `data:image/${MIME[extname(s.file).toLowerCase()] || 'jpeg'};base64,` + readFileSync(join(images, s.file)).toString('base64'))
 writeFileSync(join(dist, 'family-summary.html'), `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${K.esc(a.meta.title)}</title><style>body{font:19px/1.6 "EB Garamond",Georgia,serif;max-width:36em;margin:3em auto;padding:0 1.2em;color:#2f2a24;background:#f7f2e8}img{max-width:100%}figure{margin:2em 0}figcaption,.footnotes{font-size:.8em;color:#675d50}.who{color:inherit;text-decoration:none}.banner{border:2px solid #9b3b2c;padding:.6em}</style>${a.meta.banner ? `<p class="banner">${K.esc(a.meta.banner)}</p>` : ''}<h1>${K.esc(a.meta.title)}</h1>${r.html || '<p>The narrative begins with the first proven record.</p>'}${r.foot}</html>`)
-console.log(`Built ${DESIGNS.map((d) => d.out + '/index.html').join(' and ')}: ${a.people.length} people, ${a.events.length} events, ${a.sources.length} sources. ${full.people.filter(K.isLiving).length} living, names only.`)
+console.log(`Built ${DESIGNS.map((d) => d.out + '/index.html').join(' and ')}: ${a.people.length} people, ${a.events.length} events, ${a.sources.length} sources. ${full.people.filter(K.isLiving).length} living, ${hide ? 'names only' : 'shown in full'}.`)
 
 // --deploy: the online build. All family data is encrypted; only the passphrase in data/passphrase.txt opens it.
 if (process.argv.includes('--deploy')) {
