@@ -19,6 +19,7 @@ What the owner says about their family is `read: "testimony"`: a starting point,
 - Contact nobody without asking. Respect each site's terms. Few tabs, closed when done.
 - Living people: names only. Anyone not marked `living: false` counts as living, and the builder strips them. It can't read free text, so keep details of living people out of stories, notes, leads and `summary.md`.
 - No social security, case or certificate ID numbers anywhere. Redact them in images before saving.
+- The DNA raw file lives in `dna/`, gitignored. It never enters the site, the online copy or any upload. Cousin-match names are living people: keep them out of `data/` and out of anything shareable.
 
 ## After each round
 Run `node check.mjs` and `node build.mjs`, add a plain-language note to `research/`, then tell the owner what's new, what is proven versus a lead, what blocked you and what comes next. The cloud container is temporary: send the owner a zip of the folder every round.
