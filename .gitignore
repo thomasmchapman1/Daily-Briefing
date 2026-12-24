@@ -5,3 +5,4 @@ dev-dist
 .netlify
 *.local
 .DS_Store
+chapman-archive.zip

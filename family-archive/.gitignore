@@ -1,0 +1,7 @@
+# This repository is PUBLIC. Family data never goes into git.
+/data/
+/dist-classic/
+/dist/
+/images/
+/research/
+/sample/
